@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Build output
+dist/
+**/dist/
+dist-ssr/
+build/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
+**/.env
+**/.env.*
+**/!.env.example
+
+# ESP32 device credentials
+.device-key
+**/.device-key
+
+# Logs
+*.log
+npm-debug.log*
+
+# Local/editor files
+*.local
+.vscode/
+.idea/
+.DS_Store

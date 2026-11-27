@@ -1,0 +1,226 @@
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum PlatformRole {
+  USER
+  PLATFORM_ADMIN
+}
+
+enum MemberRole {
+  OWNER
+  ADMIN
+  STAFF
+}
+
+enum SlotStatus {
+  AVAILABLE
+  OCCUPIED
+  MAINTENANCE
+  INACTIVE
+}
+
+enum DeviceStatus {
+  ONLINE
+  OFFLINE
+  ERROR
+}
+
+enum SensorType {
+  IR
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  ACTIVE
+  COMPLETED
+  CANCELLED
+  EXPIRED
+}
+
+enum EventSource {
+  SENSOR
+  MANUAL
+  SYSTEM
+}
+
+enum VehicleType {
+  CAR
+  BIKE
+  SCOOTER
+  OTHER
+}
+
+model User {
+  id           String       @id @default(cuid())
+  name         String
+  email        String       @unique
+  passwordHash String
+  platformRole PlatformRole @default(USER)
+
+  memberships OrganizationMember[]
+  vehicles    Vehicle[]
+  bookings    Booking[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Organization {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+
+  members    OrganizationMember[]
+  parkingLots ParkingLot[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model OrganizationMember {
+  id             String     @id @default(cuid())
+  userId         String
+  organizationId String
+  role           MemberRole @default(STAFF)
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, organizationId])
+  @@index([organizationId, role])
+}
+
+model ParkingLot {
+  id             String  @id @default(cuid())
+  organizationId String
+  name           String
+  address        String
+  description    String?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  slots        ParkingSlot[]
+  devices      Device[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([organizationId])
+}
+
+model ParkingSlot {
+  id           String     @id @default(cuid())
+  parkingLotId String
+  slotNumber   String
+  status       SlotStatus @default(AVAILABLE)
+
+  parkingLot ParkingLot @relation(fields: [parkingLotId], references: [id], onDelete: Cascade)
+  sensor     Sensor?
+  bookings   Booking[]
+  events     OccupancyEvent[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([parkingLotId, slotNumber])
+  @@index([parkingLotId, status])
+}
+
+model Device {
+  id          String       @id @default(cuid())
+  parkingLotId String
+  name        String
+  deviceKeyHash String     @unique
+  status      DeviceStatus @default(OFFLINE)
+  lastSeenAt  DateTime?
+
+  parkingLot ParkingLot @relation(fields: [parkingLotId], references: [id], onDelete: Cascade)
+  sensors    Sensor[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([parkingLotId])
+}
+
+model Sensor {
+  id            String     @id @default(cuid())
+  deviceId      String
+  parkingSlotId String     @unique
+  name          String
+  type          SensorType @default(IR)
+
+  device      Device      @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  parkingSlot ParkingSlot @relation(fields: [parkingSlotId], references: [id], onDelete: Cascade)
+  readings    SensorReading[]
+
+  createdAt DateTime @default(now())
+}
+
+model SensorReading {
+  id         String   @id @default(cuid())
+  sensorId   String
+  eventId    String
+  occupied   Boolean
+  receivedAt DateTime @default(now())
+
+  sensor Sensor @relation(fields: [sensorId], references: [id], onDelete: Cascade)
+
+  @@unique([sensorId, eventId])
+  @@index([sensorId, receivedAt])
+}
+
+model OccupancyEvent {
+  id             String      @id @default(cuid())
+  parkingSlotId  String
+  previousStatus SlotStatus?
+  newStatus      SlotStatus
+  source         EventSource @default(SENSOR)
+  createdAt      DateTime    @default(now())
+
+  parkingSlot ParkingSlot @relation(fields: [parkingSlotId], references: [id], onDelete: Cascade)
+
+  @@index([parkingSlotId, createdAt])
+}
+
+model Vehicle {
+  id                 String      @id @default(cuid())
+  userId             String
+  registrationNumber String      @unique
+  vehicleType        VehicleType @default(CAR)
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookings Booking[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Booking {
+  id            String        @id @default(cuid())
+  userId        String
+  parkingSlotId String
+  vehicleId     String
+  startTime     DateTime
+  endTime       DateTime
+  status        BookingStatus @default(PENDING)
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parkingSlot ParkingSlot @relation(fields: [parkingSlotId], references: [id], onDelete: Restrict)
+  vehicle     Vehicle     @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([parkingSlotId, startTime, endTime])
+  @@index([userId, status])
+}
